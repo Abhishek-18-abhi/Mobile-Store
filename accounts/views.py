@@ -163,7 +163,10 @@ def login_view(request):
 
         if unverified_user:
             otp = EmailVerificationOTP.generate_otp(unverified_user)
-            email_sent = send_supabase_otp(unverified_user.email) or send_otp_email(unverified_user, otp.otp_code)
+            # Prioritize Django SMTP email with the 6-digit code; fallback to Supabase if SMTP is unavailable
+            email_sent = send_otp_email(unverified_user, otp.otp_code)
+            if not email_sent:
+                email_sent = send_supabase_otp(unverified_user.email)
             request.session['pending_otp_user_id'] = unverified_user.id
 
             if email_sent:
@@ -255,8 +258,10 @@ def signup(request):
             user.save()
 
         otp = EmailVerificationOTP.generate_otp(user)
-        # Dispatch 6-digit verification code using Supabase's built-in mailer
-        email_sent = send_supabase_otp(user.email) or send_otp_email(user, otp.otp_code)
+        # Prioritize Django SMTP email with the 6-digit code; fallback to Supabase if SMTP is unavailable
+        email_sent = send_otp_email(user, otp.otp_code)
+        if not email_sent:
+            email_sent = send_supabase_otp(user.email)
 
         request.session['pending_otp_user_id'] = user.id
 
@@ -343,7 +348,10 @@ def resend_otp(request):
         return redirect('home')
 
     otp = EmailVerificationOTP.generate_otp(user)
-    email_sent = send_supabase_otp(user.email) or send_otp_email(user, otp.otp_code)
+    # Prioritize Django SMTP email with the 6-digit code; fallback to Supabase if SMTP is unavailable
+    email_sent = send_otp_email(user, otp.otp_code)
+    if not email_sent:
+        email_sent = send_supabase_otp(user.email)
 
     if email_sent:
         messages.success(request, f'A fresh 6-digit verification code has been sent to {mask_email(user.email)}.')
